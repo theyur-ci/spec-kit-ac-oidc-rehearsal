@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      incident:
+        description: Owner incident ID (letters, numbers, hyphen or underscore)
+        type: string
+        required: true
+      controller:
+        description: Reviewed master SHA
+        type: string
+        required: true
+      reason:
+        description: Recovery reason
+        type: choice
+        required: true
+        options: [failure, cancelled, unusable]
+      run_id:
+        description: Original CI master push run
+        type: string
+        required: true
+      attempt:
+        description: Original run attempt
+        type: string
+        required: true
+      defect:
+        description: Specific evidence defect for an unusable green result
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.python }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    steps:
+      - name: Verify event, live revision and checkout
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          GIT_CONFIG_NOSYSTEM: "1"
+          GIT_CONFIG_GLOBAL: NUL
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          @'
+          import hashlib, os, pathlib, re, subprocess, sys
+          sha = os.environ["GITHUB_SHA"]
+          if not re.fullmatch("[a-f0-9]{40}", sha):
+              sys.exit("Missing event revision")
+          subprocess.run(["git", "init", "--template="], check=True)
+          subprocess.run(["git", "fetch", "--no-tags", "--no-recurse-submodules",
+                          "https://github.com/theyur-ci/spec-kit-ac-oidc-rehearsal.git", sha], check=True)
+          trusted = pathlib.Path(os.environ["RUNNER_TEMP"]) / "trusted"
+          trusted.mkdir()
+          pins = {
+              "verify_handoff": "66cef4df3637bc9d7ae1e401bdd3094efb93cdd210bc28cdff4d66e5b60dacbe",
+              "verify_run": "246c1c58504632d03f72d944a49d48d5317bceb8b8c7b958667549f328967683",
+              "verify_coverage": "1cb7a00bd2cea5466916d9895da22679bc08a9b4dea5ac595aaead80c0b1554d",
+          }
+          for name, pin in pins.items():
+              blob = subprocess.check_output(["git", "cat-file", "blob", f"{sha}:.github/validation/{name}.py"])
+              if hashlib.sha256(blob).hexdigest() != pin:
+                  sys.exit("Verifier differs from reviewed pin")
+              (trusted / (name + ".py")).write_bytes(blob)
+          subprocess.run([sys.executable, "-I", str(trusted / "verify_run.py"), "ci.yml"], check=True)
+          '@ | python -I -
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Validated PR ${{ github.event.number }} ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} ${{ github.sha }}
+        if: github.event_name == 'pull_request'
+        run: Write-Output 'PR evidence recorded'
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: false
+      - name: Install
+        run: uv sync --locked
+      - name: Test
+        run: uv run pytest -q --tb=short
