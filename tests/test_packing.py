@@ -20,6 +20,12 @@ def test_invalid(function, args):
         function(*args)
 
 
+@pytest.mark.parametrize("limit", [-1, 0])
+def test_nonpositive_limit(limit):
+    with pytest.raises(ValueError, match="weight limit must be positive"):
+        pack([1], limit)
+
+
 def test_pack():
     assert pack([], 10) == []
     assert pack([2, 3, 4, 1, 5], 5) == [[2, 3], [4, 1], [5]]

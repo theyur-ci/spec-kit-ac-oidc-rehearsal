@@ -14,7 +14,7 @@ def boxes(items, capacity):
 def pack(weights, limit):
     """Group items in arrival order without exceeding a box's weight limit."""
     if limit <= 0:
-        raise ValueError("invalid limit")
+        raise ValueError("weight limit must be positive")
     result = []
     current = []
     used = 0
