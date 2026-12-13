@@ -26,6 +26,7 @@ def command(repo, report, scratch, settings):
         require(path.exists() and not path.is_symlink() and "," not in str(path), "invalid mount")
         args.extend(["--mount", f"type=bind,src={path},dst=/usr/src/{name},readonly"])
     args.extend(["--mount", f"type=bind,src={scratch},dst=/work", IMAGE,
+                 "-Dsonar.scanner.skipJreProvisioning=true",
                  "-Dsonar.working.directory=/work/analysis",
                  "-Dsonar.scanner.metadataFilePath=/work/report-task.txt"])
     return args + [f"-D{k}={v}" for k, v in settings.items()]

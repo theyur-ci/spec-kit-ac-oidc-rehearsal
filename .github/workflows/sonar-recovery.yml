@@ -80,7 +80,7 @@ jobs:
           trusted = pathlib.Path(os.environ["RUNNER_TEMP"]) / "trusted"
           trusted.mkdir()
           pins = {
-              "isolated_scan": "12fd23af9636b5511b5e482f2b29380705a8d03c49dcdabaf4e5dbaed2c3c73e",
+              "isolated_scan": "14b06a9921279aad23272f80e09a0b1a21f702e7ebdca734abcced2f1a6647e4",
               "verify_handoff": "66cef4df3637bc9d7ae1e401bdd3094efb93cdd210bc28cdff4d66e5b60dacbe",
               "verify_run": "2648c2d67161993081df0bfa4944e843174200273b2f3cdc745dbbe01c32b51d",
               "verify_coverage": "1cb7a00bd2cea5466916d9895da22679bc08a9b4dea5ac595aaead80c0b1554d",
