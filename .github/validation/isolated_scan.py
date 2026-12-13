@@ -27,7 +27,8 @@ def command(repo, report, scratch, settings):
         args.extend(["--mount", f"type=bind,src={path},dst=/usr/src/{name},readonly"])
     args.extend(["--mount", f"type=bind,src={scratch},dst=/work", IMAGE,
                  "-Dsonar.scanner.skipJreProvisioning=true",
-                 "-Dsonar.working.directory=/work/analysis",
+                 # Keep scanner-owned intermediates on disposable tmpfs. Only the task receipt crosses the mount.
+                 "-Dsonar.working.directory=/tmp/analysis",
                  "-Dsonar.scanner.metadataFilePath=/work/report-task.txt"])
     return args + [f"-D{k}={v}" for k, v in settings.items()]
 
