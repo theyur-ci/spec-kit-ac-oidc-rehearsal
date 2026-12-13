@@ -292,6 +292,10 @@ def main(workflow):
     if workflow == RECOVERY and event["inputs"]["reason"] == "repair":
         git(repo, "fetch", "--no-tags", "--no-recurse-submodules", f"https://github.com/{REPO}.git", proof[3])
     objects(repo, target, proof)
+    if proof is not None and workflow != CI:
+        # The scanner resolves the PR base by name. Use the already verified commit.
+        master = proof[0] if target == proof[1] else target
+        git(repo, "update-ref", "refs/remotes/origin/master", master)
     git(repo, "checkout", "--detach", target)
     require((target, proof) == live(event, os.environ, workflow, api), "changed during checkout")
     checkout(repo, target)
