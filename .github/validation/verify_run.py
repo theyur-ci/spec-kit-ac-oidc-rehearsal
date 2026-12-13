@@ -242,8 +242,12 @@ def live(event, env, workflow, get):
         pr = get(f"pulls/{n}")
         head, base = oid(original["head"]["sha"]), oid(original["base"]["sha"])
         branch = original["head"]["ref"]
-        require(master == base and pr["state"] == "open" and sha == pr["merge_commit_sha"]
-                and pr["number"] == n and original["merge_commit_sha"] == sha
+        # The webhook can precede merge computation. GITHUB_SHA identifies the actual event merge.
+        merge_ref = oid(get(f"git/ref/pull/{n}/merge")["object"]["sha"])
+        print("Webhook merge matches event:", original.get("merge_commit_sha") == sha,
+              "webhook merge pending:", original.get("merge_commit_sha") is None)
+        require(master == base and pr["state"] == "open" and sha == pr["merge_commit_sha"] == merge_ref
+                and pr["number"] == n
                 and run["head_sha"] == head and run["head_branch"] == branch, "PR drift")
         unique_pr(get, n, head)
         target = head
