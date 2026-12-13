@@ -6,6 +6,7 @@ from packing import boxes, pack
 
 def test_boxes():
     assert boxes(0, 2) == 0
+    assert boxes(1, 2) == 1
     assert boxes(6, 3) == 2
     assert boxes(7, 3) == 3
 
