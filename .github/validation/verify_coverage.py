@@ -134,6 +134,16 @@ def scan_settings(event, target, proof):
     return settings
 
 
+def artifact_revision(workflow, event, target, proof):
+    """Match GitHub upload metadata to the run, keeping the scan on the tested tree."""
+    if workflow == RECOVERY and event["inputs"]["reason"] == "repair":
+        base, head, _, _ = proof
+        require(base == event["inputs"]["controller"] and target == head,
+                "repair controller or checkout mismatch")
+        return base
+    return target
+
+
 def main():
     repo = Path.cwd()
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
@@ -143,7 +153,7 @@ def main():
     run, attempt = int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])
     artifact_id, digest = int(os.environ["ARTIFACT_ID"]), os.environ["ARTIFACT_DIGEST"]
     producer = os.environ["PRODUCER"]
-    head = proof[1] if "pull_request" in event else target
+    head = artifact_revision(workflow, event, target, proof)
     path = f"actions/runs/{run}"
     job = provenance(api(path + "/artifacts?per_page=100"), api(path + "/jobs?filter=all&per_page=100"),
                      run=run, attempt=attempt, head=head, producer=producer,
