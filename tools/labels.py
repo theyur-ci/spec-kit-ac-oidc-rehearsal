@@ -3,7 +3,7 @@
 
 def labels(count):
     if count < 0:
-        raise ValueError("invalid count")
+        raise ValueError("label count must be nonnegative")
     if count == 0:
         return []
     width = len(str(count))

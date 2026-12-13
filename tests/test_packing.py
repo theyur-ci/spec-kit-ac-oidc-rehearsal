@@ -13,7 +13,7 @@ def test_boxes():
 
 @pytest.mark.parametrize("function,args", [
     (boxes, (-1, 2)), (boxes, (1, 0)), (pack, ([], 0)), (pack, ([4], 3)),
-    (pack, ([0], 3)), (labels, (-1,)),
+    (pack, ([0], 3)),
 ])
 def test_invalid(function, args):
     with pytest.raises(ValueError):
@@ -29,6 +29,11 @@ def test_nonpositive_limit(limit):
 def test_pack():
     assert pack([], 10) == []
     assert pack([2, 3, 4, 1, 5], 5) == [[2, 3], [4, 1], [5]]
+
+
+def test_negative_label_count():
+    with pytest.raises(ValueError, match="label count must be nonnegative"):
+        labels(-1)
 
 
 def test_labels():
