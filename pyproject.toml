@@ -1,0 +1,14 @@
+[project]
+name = "oidc-sample"
+version = "0.0.1"
+requires-python = ">=3.11"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tools"]
+
+[tool.coverage.run]
+relative_files = true
+source = ["src", "tools"]

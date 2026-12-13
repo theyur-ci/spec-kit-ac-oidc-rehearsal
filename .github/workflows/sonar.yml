@@ -1,0 +1,153 @@
+name: SonarQube Cloud
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    if: github.event_name == 'push' || (github.event.pull_request.head.repo.id > 0 && github.event.pull_request.head.repo.id == github.event.repository.id)
+    runs-on: windows-latest
+    outputs:
+      id: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - &validate
+        name: Verify event, live revision and checkout
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          GIT_CONFIG_NOSYSTEM: "1"
+          GIT_CONFIG_GLOBAL: ${{ runner.os == 'Windows' && 'NUL' || '/dev/null' }}
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          @'
+          import hashlib, os, pathlib, re, subprocess, sys
+          sha = os.environ["GITHUB_SHA"]
+          if not re.fullmatch("[a-f0-9]{40}", sha):
+              sys.exit("Missing event revision")
+          subprocess.run(["git", "init", "--template="], check=True)
+          subprocess.run(["git", "fetch", "--no-tags", "--no-recurse-submodules",
+                          "https://github.com/theyur-ci/spec-kit-ac-oidc-rehearsal.git", sha], check=True)
+          trusted = pathlib.Path(os.environ["RUNNER_TEMP"]) / "trusted"
+          trusted.mkdir()
+          pins = {
+              "isolated_scan": "12fd23af9636b5511b5e482f2b29380705a8d03c49dcdabaf4e5dbaed2c3c73e",
+              "verify_handoff": "66cef4df3637bc9d7ae1e401bdd3094efb93cdd210bc28cdff4d66e5b60dacbe",
+              "verify_run": "524b835a0b9feadcef1580a7c66555039d2013970dce2adb9116752e01d2fe37",
+              "verify_coverage": "1cb7a00bd2cea5466916d9895da22679bc08a9b4dea5ac595aaead80c0b1554d",
+          }
+          for name, pin in pins.items():
+              blob = subprocess.check_output(["git", "cat-file", "blob", f"{sha}:.github/validation/{name}.py"])
+              if hashlib.sha256(blob).hexdigest() != pin:
+                  sys.exit("Verifier differs from reviewed pin")
+              (trusted / (name + ".py")).write_bytes(blob)
+          subprocess.run([sys.executable, "-I", str(trusted / "verify_run.py"), "sonar.yml"], check=True)
+          '@ | python -I -
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+        with:
+          python-version: "3.14"
+          enable-cache: false
+      - name: Test with coverage
+        shell: bash
+        run: |
+          uv sync --locked
+          uv run --with coverage coverage run -m pytest -q --tb=short
+          uv run --with coverage coverage xml -o coverage.xml
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: coverage-${{ github.run_attempt }}
+          path: coverage.xml
+          if-no-files-found: error
+      - name: Uploaded ${{ steps.upload.outputs.artifact-id }} ${{ steps.upload.outputs.artifact-digest }}
+        run: Write-Output 'Upload recorded'
+
+  verify:
+    needs: coverage
+    runs-on: windows-latest
+    outputs:
+      id: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      report: ${{ steps.report.outputs.report_sha }}
+    steps:
+      - *validate
+      - id: report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          ARTIFACT_ID: ${{ needs.coverage.outputs.id }}
+          ARTIFACT_DIGEST: ${{ needs.coverage.outputs.digest }}
+          PRODUCER: coverage
+        shell: pwsh
+        run: python -I "$env:RUNNER_TEMP/trusted/verify_coverage.py"
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verify-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/coverage.xml
+          if-no-files-found: error
+      - name: Uploaded ${{ steps.upload.outputs.artifact-id }} ${{ steps.upload.outputs.artifact-digest }}
+        run: Write-Output 'Upload recorded'
+
+  scan:
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - *validate
+      - id: report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          ARTIFACT_ID: ${{ needs.verify.outputs.id }}
+          ARTIFACT_DIGEST: ${{ needs.verify.outputs.digest }}
+          PRODUCER: verify
+          REPORT_SHA: ${{ needs.verify.outputs.report }}
+        shell: pwsh
+        run: python -I "$env:RUNNER_TEMP/trusted/verify_coverage.py"
+      - name: Recheck inputs before authentication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          REPORT_SHA: ${{ needs.verify.outputs.report }}
+        run: python -I "$RUNNER_TEMP/trusted/isolated_scan.py" prepare
+      - name: Authenticate for this project only
+        id: auth
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad
+        with:
+          sonar-region: eu
+          project-key: theyur-ci_spec-kit-ac-oidc-rehearsal
+          export-env: 'false'
+      - name: Recheck and scan read-only sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          REPORT_SHA: ${{ needs.verify.outputs.report }}
+          AUTH_REGION: ${{ steps.auth.outputs.sonar-region }}
+          AUTH_PROJECT: ${{ steps.auth.outputs.project-key }}
+          AUTH_ORG: ${{ steps.auth.outputs.organization }}
+          SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
+        run: python -I "$RUNNER_TEMP/trusted/isolated_scan.py" scan
