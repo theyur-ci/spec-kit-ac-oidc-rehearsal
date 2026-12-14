@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -211,6 +212,24 @@ def route(event, kind, ref, sha, workflow):
     return "trusted"
 
 
+def active_run(get, env, workflow, kind, run_id, attempt):
+    require(env["GITHUB_ACTOR"] == env["GITHUB_TRIGGERING_ACTOR"] == OWNER["login"]
+            and env["GITHUB_ACTOR_ID"] == str(OWNER["id"]), "unexpected runner actor")
+    # A newly started job can see its workflow run still queued.
+    for delay in (0, 2, 4, 8):
+        if delay:
+            print(f"Run still queued, rechecking in {delay}s", flush=True)
+            time.sleep(delay)
+        run = get(f"actions/runs/{run_id}")
+        definition = get(f"actions/workflows/{workflow}")
+        run_identity(run, definition, workflow, kind, run_id, attempt)
+        require(definition["state"] == "active", "workflow is inactive")
+        if run["status"] == "in_progress":
+            return run
+        require(run["status"] == "queued", "unexpected workflow run status")
+    raise ValueError("workflow run remained queued")
+
+
 def live(event, env, workflow, get):
     kind, ref, sha = env["GITHUB_EVENT_NAME"], env["GITHUB_REF"], oid(env["GITHUB_SHA"])
     path = ".github/workflows/" + workflow
@@ -220,12 +239,7 @@ def live(event, env, workflow, get):
     if route(event, kind, ref, sha, workflow) == "fork":
         return sha, None
     run_id, attempt = number(int(env["GITHUB_RUN_ID"])), number(int(env["GITHUB_RUN_ATTEMPT"]))
-    run = get(f"actions/runs/{run_id}")
-    definition = get(f"actions/workflows/{workflow}")
-    run_identity(run, definition, workflow, kind, run_id, attempt)
-    require(definition["state"] == "active" and run["status"] == "in_progress"
-            and env["GITHUB_ACTOR"] == env["GITHUB_TRIGGERING_ACTOR"] == OWNER["login"]
-            and env["GITHUB_ACTOR_ID"] == str(OWNER["id"]), "run identity mismatch")
+    run = active_run(get, env, workflow, kind, run_id, attempt)
     jobs = get(f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
     names = TESTS if workflow == CI else {"coverage", "verify", "scan"}
     actual = [j["name"] for j in jobs["jobs"]]
