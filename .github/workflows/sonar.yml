@@ -64,10 +64,19 @@ jobs:
           enable-cache: false
       - name: Test with coverage
         shell: bash
+        env:
+          SIMULATE_MISSING_GROUP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'theyur-ci/spec-kit-ac-oidc-rehearsal' && github.event.before == '965b39348e7a81ea308fb620c606654462c9cf78' }}
         run: |
           uv sync --locked
-          uv run --with coverage coverage run -m pytest -q --tb=short
-          uv run --with coverage coverage xml -o coverage.xml
+          if [[ "$SIMULATE_MISSING_GROUP" == "true" ]]; then
+            # H3-unusable-02: run both groups but publish only the first group's coverage.
+            COVERAGE_FILE=first uv run --with coverage coverage run -m pytest -q --tb=short -k 'not test_negative_label_count'
+            COVERAGE_FILE=second uv run --with coverage coverage run -m pytest -q --tb=short -k test_negative_label_count
+            COVERAGE_FILE=first uv run --with coverage coverage xml -o coverage.xml
+          else
+            uv run --with coverage coverage run -m pytest -q --tb=short
+            uv run --with coverage coverage xml -o coverage.xml
+          fi
       - id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
