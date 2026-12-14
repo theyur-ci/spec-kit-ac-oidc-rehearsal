@@ -1,0 +1,66 @@
+name: Isolated Sonar issuance check
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  primary:
+    if: >-
+      github.repository == 'theyur-ci/spec-kit-ac-oidc-rehearsal' &&
+      github.repository_id == '1495338635' &&
+      github.repository_owner_id == '368225045' &&
+      github.actor == 'theyur-ci' && github.triggering_actor == 'theyur-ci' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+        github.event.before == '506f0d88bb9219b2b11a772f548ec11d65f96c59') ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.id == github.event.repository.id &&
+        github.event.pull_request.user.id == 368225045 &&
+        github.head_ref == 'codex/oidc-shutdown-proof' &&
+        github.base_ref == 'master'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - &exchange
+        name: Request short-lived access for the rehearsal project
+        id: auth
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad
+        with:
+          sonar-region: eu
+          project-key: theyur-ci_spec-kit-ac-oidc-rehearsal
+          export-env: 'false'
+      - &verify
+        name: Confirm project identity without exporting credentials
+        env:
+          MATCHED: ${{ steps.auth.outputs.organization == 'theyur-ci' && steps.auth.outputs.project-key == 'theyur-ci_spec-kit-ac-oidc-rehearsal' && steps.auth.outputs.sonar-region == '' && steps.auth.outputs.sonar-token != '' }}
+        run: test "$MATCHED" = true
+
+  recovery:
+    if: >-
+      github.repository == 'theyur-ci/spec-kit-ac-oidc-rehearsal' &&
+      github.repository_id == '1495338635' &&
+      github.repository_owner_id == '368225045' &&
+      github.actor == 'theyur-ci' && github.triggering_actor == 'theyur-ci' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      checks: read
+      contents: read
+      actions: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - *exchange
+      - *verify
