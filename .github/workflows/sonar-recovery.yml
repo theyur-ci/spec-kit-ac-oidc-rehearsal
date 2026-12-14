@@ -82,7 +82,7 @@ jobs:
           pins = {
               "isolated_scan": "1183bd86d9a339f0202ae59c4a66ef6945a3488252dc0f6bc6819036fe3a2e0f",
               "verify_handoff": "66cef4df3637bc9d7ae1e401bdd3094efb93cdd210bc28cdff4d66e5b60dacbe",
-              "verify_run": "246c1c58504632d03f72d944a49d48d5317bceb8b8c7b958667549f328967683",
+              "verify_run": "0d440af810e8c63c679d70066e15858105356968aa620d4bd288000bd627924d",
               "verify_coverage": "1e922ad6b2297f161b9a3b765551eeb7a64cf4a65013e0d5cee964979ad39b9c",
           }
           for name, pin in pins.items():
