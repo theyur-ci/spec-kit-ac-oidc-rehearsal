@@ -68,6 +68,13 @@ jobs:
           uv sync --locked
           uv run --with coverage coverage run -m pytest -q --tb=short
           uv run --with coverage coverage xml -o coverage.xml
+      - name: Simulate incomplete XML for H3-unusable-01 on this master push only
+        if: github.event_name == 'push' && github.repository == 'theyur-ci/spec-kit-ac-oidc-rehearsal' && github.event.before == 'a0e5babf56d2ec0f38fd686a9ef4ece237ab268e'
+        shell: bash
+        run: |
+          uv run --with coverage coverage xml --omit='*/labels.py' -o coverage.xml
+          grep 'filename="packing.py"' coverage.xml
+          if grep -q 'filename="labels.py"' coverage.xml; then exit 1; fi
       - id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
