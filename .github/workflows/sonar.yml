@@ -58,6 +58,10 @@ jobs:
           subprocess.run([sys.executable, "-I", str(trusted / "verify_run.py"), "sonar.yml"], check=True)
           '@ | python -I -
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Simulate master push failure for H3-failure-01
+        if: github.event_name == 'push' && github.repository == 'theyur-ci/spec-kit-ac-oidc-rehearsal' && github.event.before == '83904e0150bf0b994ce47dcd9444d0c8555c8fdc'
+        shell: pwsh
+        run: throw 'Intentional rehearsal failure before tests or credentials'
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
           python-version: "3.14"
